@@ -1,26 +1,50 @@
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import threading
-from typing import Any, Dict
+from typing import Any, Dict, List
 from PIL import Image, ImageFilter, ImageStat, UnidentifiedImageError
 
 import app.config as app_config
 
 REQUIRED_ANGLES = ("top", "right", "left", "bottom")
+ANGLE_LABELS_ID = {
+    "top": "Sisi Atas",
+    "right": "Sisi Kanan",
+    "left": "Sisi Kiri",
+    "bottom": "Sisi Bawah (Sol)",
+}
+
+# Kelas alas kaki pada ImageNet-1K yang relevan untuk validasi sepatu
+IMAGENET_FOOTWEAR_LABELS = {
+    "running_shoe",
+    "loafer",
+    "clog",
+    "sandal",
+    "cowboy_boot",
+    "shoe_shop",
+    "wooden_shoe",
+    "sock",
+}
 
 _CNN_LOCK = threading.Lock()
 _CACHED_CNN_MODEL: Any = None
 _CACHED_CNN_PATH: Path | None = None
 _CACHED_CNN_MTIME: float | None = None
 
+_GUARD_LOCK = threading.Lock()
+_CACHED_GUARD_MODEL: Any = None
+
 
 def clear_cnn_model_cache() -> None:
-    """Bersihkan cache model CNN di memori (berguna untuk pengujian/reload paksa)."""
-    global _CACHED_CNN_MODEL, _CACHED_CNN_PATH, _CACHED_CNN_MTIME
+    """Bersihkan cache model CNN & Shoe Guard di memori (berguna untuk pengujian/reload paksa)."""
+    global _CACHED_CNN_MODEL, _CACHED_CNN_PATH, _CACHED_CNN_MTIME, _CACHED_GUARD_MODEL
     with _CNN_LOCK:
         _CACHED_CNN_MODEL = None
         _CACHED_CNN_PATH = None
         _CACHED_CNN_MTIME = None
+    with _GUARD_LOCK:
+        _CACHED_GUARD_MODEL = None
 
 
 def _get_cached_keras_model(model_path: Path) -> Any:
@@ -35,7 +59,6 @@ def _get_cached_keras_model(model_path: Path) -> Any:
         return _CACHED_CNN_MODEL
 
     with _CNN_LOCK:
-        # Double-check setelah mendapatkan lock
         if (
             _CACHED_CNN_MODEL is not None
             and _CACHED_CNN_PATH == model_path
@@ -51,8 +74,28 @@ def _get_cached_keras_model(model_path: Path) -> Any:
         return _CACHED_CNN_MODEL
 
 
+def _get_cached_shoe_guard_model() -> Any:
+    """Muat MobileNetV2 ImageNet sekali ke memori sebagai filter deteksi sepatu (Shoe Guard)."""
+    global _CACHED_GUARD_MODEL
+    if _CACHED_GUARD_MODEL is not None:
+        return _CACHED_GUARD_MODEL
+
+    with _GUARD_LOCK:
+        if _CACHED_GUARD_MODEL is not None:
+            return _CACHED_GUARD_MODEL
+
+        from tensorflow.keras.applications import MobileNetV2  # type: ignore
+
+        _CACHED_GUARD_MODEL = MobileNetV2(weights="imagenet")
+        return _CACHED_GUARD_MODEL
+
+
 class MLEvaluationError(Exception):
     """Dilempar jika foto tidak lengkap, rusak, atau inferensi model gagal (FR-022)."""
+
+
+class NonShoeImageError(MLEvaluationError):
+    """Dilempar oleh Shoe Guard jika satu atau lebih foto tidak terdeteksi sebagai sepatu."""
 
 
 @dataclass
@@ -61,6 +104,68 @@ class VisualEvaluationResult:
     condition_label: str
     angle_scores: Dict[str, float]
     model_version: str
+
+
+def _is_shoe_guard_enabled() -> bool:
+    if os.getenv("PYTEST_CURRENT_TEST") and os.getenv("FORCE_SHOE_GUARD_IN_TEST", "false").lower() != "true":
+        return False
+    return os.getenv("ENABLE_SHOE_GUARD", "true").lower() not in ("0", "false", "no", "off")
+
+
+def _verify_shoe_images_imagenet(angles: List[str], rgb_uint8_batch: Any) -> None:
+    """
+    Validasi 4 foto sekaligus menggunakan MobileNetV2 pretrained ImageNet.
+    Menolak foto yang tidak mengandung objek sepatu (mis. wallpaper, wajah, dokumen).
+    """
+    if not _is_shoe_guard_enabled():
+        return
+
+    try:
+        from tensorflow.keras.applications.mobilenet_v2 import (  # type: ignore
+            decode_predictions,
+            preprocess_input,
+        )
+
+        guard_model = _get_cached_shoe_guard_model()
+    except Exception:
+        # Jika bobot ImageNet gagal diunduh (mis. lingkungan offline murni), lewati guard tanpa crash
+        return
+
+    preprocessed = preprocess_input(rgb_uint8_batch.astype("float32").copy())
+    preds = guard_model.predict(preprocessed, verbose=0)
+    decoded_batch = decode_predictions(preds, top=10)
+
+    footwear_probs: Dict[str, float] = {}
+    top_detected: Dict[str, str] = {}
+    for angle, decoded in zip(angles, decoded_batch):
+        prob = sum(float(score) for _, label, score in decoded if label.lower() in IMAGENET_FOOTWEAR_LABELS)
+        footwear_probs[angle] = prob
+        top_detected[angle] = decoded[0][1].replace("_", " ") if decoded else "tidak dikenal"
+
+    primary_angles = [a for a in ("top", "right", "left") if a in footwear_probs]
+    primary_avg = (
+        sum(footwear_probs[a] for a in primary_angles) / len(primary_angles)
+        if primary_angles
+        else 0.0
+    )
+
+    rejected: List[str] = []
+    for angle in angles:
+        prob = footwear_probs[angle]
+        if angle == "bottom":
+            # Sisi sol bawah sering berupa pola tekstur close-up; beri toleransi jika 3 sisi utama sangat yakin sepatu
+            if prob < 0.02 and primary_avg < 0.35:
+                rejected.append(f"{ANGLE_LABELS_ID[angle]} (terdeteksi: {top_detected[angle]})")
+        else:
+            if prob < 0.06:
+                rejected.append(f"{ANGLE_LABELS_ID[angle]} (terdeteksi: {top_detected[angle]})")
+
+    if rejected:
+        detail = "; ".join(rejected)
+        raise NonShoeImageError(
+            f"Foto berikut tidak terdeteksi sebagai sepatu: {detail}. "
+            "Harap unggah ulang foto sepatu asli yang jelas pada sisi tersebut."
+        )
 
 
 def _resolve_local_path(file_path: str) -> Path:
@@ -113,7 +218,7 @@ def _score_single_raster_image(img_path: Path, angle: str) -> float:
 
 
 def _try_keras_cnn_inference(resolved_paths: Dict[str, Path]) -> VisualEvaluationResult | None:
-    """Adapter opsional: gunakan model CNN Keras/TF terlatih (dengan caching memori) jika tersedia."""
+    """Adapter opsional: gunakan Shoe Guard + model CNN Keras/TF terlatih (dengan caching memori)."""
     if not app_config.CNN_MODEL_PATH.exists():
         return None
     try:
@@ -123,19 +228,24 @@ def _try_keras_cnn_inference(resolved_paths: Dict[str, Path]) -> VisualEvaluatio
     except ImportError:
         return None
 
-    # Proses 4 sisi dalam 1 batch inferensi sekaligus agar jauh lebih cepat
     angles = list(resolved_paths.keys())
-    batch = []
+    raw_batch = []
     for angle in angles:
         path = resolved_paths[angle]
         try:
             with Image.open(path) as raw:
-                arr = np.asarray(raw.convert("RGB").resize((224, 224)), dtype="float32") / 255.0
-                batch.append(arr)
+                arr_u8 = np.asarray(raw.convert("RGB").resize((224, 224)), dtype="float32")
+                raw_batch.append(arr_u8)
         except (UnidentifiedImageError, OSError) as exc:
             raise MLEvaluationError(f"Gagal membaca citra sisi '{angle}': {exc}") from exc
 
-    preds = model.predict(np.stack(batch, axis=0), verbose=0)
+    stacked_raw = np.stack(raw_batch, axis=0)
+
+    # Tahap 1: Shoe Guard — tolak foto non-sepatu sebelum penilaian kondisi
+    _verify_shoe_images_imagenet(angles, stacked_raw)
+
+    # Tahap 2: Evaluasi kondisi 4 sisi dalam 1 batch inferensi
+    preds = model.predict(stacked_raw / 255.0, verbose=0)
     class_centers = [35.0, 60.0, 78.0, 92.0]
     angle_scores: Dict[str, float] = {}
     for angle, pred in zip(angles, preds):

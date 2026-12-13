@@ -11,6 +11,7 @@ WORKDIR /app
 # Instal dependensi terlebih dahulu agar layer dapat di-cache
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
+RUN python -c "from tensorflow.keras.applications import MobileNetV2; MobileNetV2(weights='imagenet')"
 
 # Salin source code aplikasi dan model CNN
 COPY . .

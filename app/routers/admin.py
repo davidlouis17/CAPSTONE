@@ -19,7 +19,7 @@ from app.config import APP_NAME, UPLOAD_DIR
 from app.database import db_session
 from app.routers.catalog import ANGLE_LABELS, format_rupiah
 from app.services.rule_engine import calculate_grade_and_price
-from ml.shoe_evaluator import MLEvaluationError, evaluate_shoe_photos
+from ml.shoe_evaluator import MLEvaluationError, NonShoeImageError, evaluate_shoe_photos
 
 APP_DIR = Path(__file__).resolve().parent.parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
@@ -645,6 +645,24 @@ def run_shoe_evaluation(request: Request, product_id: int):
             usage_duration=shoe["usage_duration"],
             originality_status=shoe["originality_status"],
             reference_new_price=shoe["reference_new_price"],
+        )
+    except NonShoeImageError as exc:
+        with db_session() as conn:
+            _log_audit(
+                conn,
+                admin_id=admin["admin_id"],
+                action_type="EVALUASI_DITOLAK_NON_SEPATU",
+                product_id=product_id,
+                old_value={"process_status": shoe["process_status"]},
+                new_value={"process_status": shoe["process_status"]},
+                correction_reason=str(exc),
+            )
+        return _render_shoe_detail(
+            request,
+            admin,
+            product_id,
+            flash_error=f"Penilaian ditolak (Shoe Guard): {exc}",
+            status_code=422,
         )
     except MLEvaluationError as exc:
         with db_session() as conn:
