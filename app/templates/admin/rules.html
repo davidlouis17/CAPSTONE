@@ -36,7 +36,7 @@
         {% endif %}
 
         {% if active_rule %}
-        <form method="post" action="/admin/rules" class="space-y-5">
+        <form method="post" action="/admin/rules" data-loading-text="Mengaktifkan versi aturan..." class="space-y-5">
             <div>
                 <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-2">Bobot 4 Kriteria (Total Wajib = 100)</p>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -129,7 +129,7 @@
                     {% if r.is_active %}
                     <span class="font-mono-num text-[10px] px-2 py-0.5 bg-neutral-950 text-white">AKTIF</span>
                     {% else %}
-                    <span class="font-mono-num text-[10px] text-neutral-400">ARSIP</span>
+                    <span class="font-mono-num text-[10px] text-neutral-600">ARSIP</span>
                     {% endif %}
                 </div>
                 <p class="text-neutral-600">Bobot: Merek {{ r.weights.brand }} · Kondisi {{ r.weights.condition }} · Pakai {{ r.weights.usage_duration }} · Orig {{ r.weights.originality }}</p>

@@ -19,6 +19,7 @@ error_templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     init_db()
     yield
@@ -48,6 +49,7 @@ async def custom_http_exception_handler(request: Request, exc: StarletteHTTPExce
 
 
 @app.get("/health", response_class=JSONResponse)
+@app.get("/api/health", response_class=JSONResponse)
 def health_check():
     with db_session() as conn:
         shoe_count = conn.execute("SELECT COUNT(*) AS cnt FROM shoes").fetchone()["cnt"]

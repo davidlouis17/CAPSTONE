@@ -53,7 +53,7 @@
     <div class="border border-neutral-200 p-5">
         <div class="flex items-center justify-between mb-4">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-950">Distribusi Grade (A / B / C / D)</h2>
-            <span class="font-mono-num text-[11px] text-neutral-400">HASIL KURASI</span>
+            <span class="font-mono-num text-[11px] text-neutral-600">HASIL KURASI</span>
         </div>
         <div class="h-52">
             <canvas id="gradeChart"></canvas>
@@ -62,7 +62,7 @@
     <div class="border border-neutral-200 p-5">
         <div class="flex items-center justify-between mb-4">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-950">Status Alur Kurasi</h2>
-            <span class="font-mono-num text-[11px] text-neutral-400">PIPELINE</span>
+            <span class="font-mono-num text-[11px] text-neutral-600">PIPELINE</span>
         </div>
         <div class="h-52">
             <canvas id="statusChart"></canvas>
@@ -100,7 +100,7 @@
                         <span class="font-mono-num text-[11px] px-2 py-0.5 border border-neutral-300 text-neutral-500">BELUM</span>
                         {% endif %}
                     </td>
-                    <td class="px-5 py-4 font-mono-num text-xs {% if shoe.valid_photo_count == 4 %}text-neutral-950{% else %}text-neutral-400{% endif %}">
+                    <td class="px-5 py-4 font-mono-num text-xs {% if shoe.valid_photo_count == 4 %}text-neutral-950{% else %}text-neutral-600{% endif %}">
                         {{ shoe.valid_photo_count }} / 4
                     </td>
                     <td class="px-5 py-4">
@@ -108,7 +108,7 @@
                         <span class="font-mono-num text-xs font-medium text-neutral-950">Grade {{ shoe.final_grade }}</span>
                         <span class="block font-mono-num text-xs text-neutral-500">{{ shoe.final_price | rupiah }}</span>
                         {% else %}
-                        <span class="text-xs text-neutral-400">Belum dinilai</span>
+                        <span class="text-xs text-neutral-600">Belum dinilai</span>
                         {% endif %}
                     </td>
                     <td class="px-5 py-4">

@@ -20,29 +20,29 @@
 <section class="border border-neutral-200 p-4 sm:p-5 mb-6" aria-label="Stepper Alur Kurasi">
     <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
         <div class="border-t-2 border-neutral-950 pt-2.5">
-            <p class="font-mono-num text-[10px] text-neutral-400">01 · SELESAI</p>
+            <p class="font-mono-num text-[10px] text-neutral-600">01 · SELESAI</p>
             <p class="font-semibold text-neutral-950">Input Data</p>
         </div>
         <div class="border-t-2 {% if step2_done %}border-neutral-950{% else %}border-neutral-300{% endif %} pt-2.5">
-            <p class="font-mono-num text-[10px] {% if step2_done %}text-neutral-950{% else %}text-neutral-400{% endif %}">
+            <p class="font-mono-num text-[10px] {% if step2_done %}text-neutral-950{% else %}text-neutral-600{% endif %}">
                 02 · {% if step2_done %}SELESAI{% else %}MENUNGGU{% endif %}
             </p>
             <p class="font-semibold {% if step2_done %}text-neutral-950{% else %}text-neutral-500{% endif %}">Verifikasi Fisik</p>
         </div>
         <div class="border-t-2 {% if step3_done %}border-neutral-950{% else %}border-neutral-300{% endif %} pt-2.5">
-            <p class="font-mono-num text-[10px] {% if step3_done %}text-neutral-950{% else %}text-neutral-400{% endif %}">
+            <p class="font-mono-num text-[10px] {% if step3_done %}text-neutral-950{% else %}text-neutral-600{% endif %}">
                 03 · {% if step3_done %}4/4 LENGKAP{% else %}BELUM LENGKAP{% endif %}
             </p>
             <p class="font-semibold {% if step3_done %}text-neutral-950{% else %}text-neutral-500{% endif %}">Foto 4 Sisi</p>
         </div>
         <div class="border-t-2 {% if step4_done %}border-neutral-950{% elif st == 'ml_failed' %}border-red-600{% else %}border-neutral-300{% endif %} pt-2.5">
-            <p class="font-mono-num text-[10px] {% if st == 'ml_failed' %}text-red-600{% elif step4_done %}text-neutral-950{% else %}text-neutral-400{% endif %}">
+            <p class="font-mono-num text-[10px] {% if st == 'ml_failed' %}text-red-600{% elif step4_done %}text-neutral-950{% else %}text-neutral-600{% endif %}">
                 04 · {% if st == 'ml_failed' %}GAGAL ML{% elif step4_done %}TERNILAI{% else %}MENUNGGU{% endif %}
             </p>
             <p class="font-semibold {% if step4_done %}text-neutral-950{% else %}text-neutral-500{% endif %}">Evaluasi AI</p>
         </div>
         <div class="border-t-2 {% if st == 'published' %}border-neutral-950{% elif st == 'rejected' %}border-red-600{% elif st == 'approved' %}border-neutral-700{% else %}border-neutral-300{% endif %} pt-2.5">
-            <p class="font-mono-num text-[10px] {% if st == 'rejected' %}text-red-600{% elif step5_done %}text-neutral-950{% else %}text-neutral-400{% endif %}">
+            <p class="font-mono-num text-[10px] {% if st == 'rejected' %}text-red-600{% elif step5_done %}text-neutral-950{% else %}text-neutral-600{% endif %}">
                 05 · {{ st | upper }}
             </p>
             <p class="font-semibold {% if step5_done %}text-neutral-950{% else %}text-neutral-500{% endif %}">Publikasi</p>
@@ -109,7 +109,7 @@
             <p class="text-xs text-neutral-500 mb-4">
                 Sepatu tidak boleh masuk ke penilaian AI sebelum petugas COE memverifikasi kondisi fisik dan keasliannya secara langsung.
             </p>
-            <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/verify" class="space-y-4">
+            <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/verify" data-loading-text="Menyimpan verifikasi..." class="space-y-4">
                 <label class="flex items-start gap-3 p-3 bg-neutral-50 border border-neutral-200 cursor-pointer">
                     <input
                         type="checkbox"
@@ -158,14 +158,14 @@
                 Pilih foto (JPG, PNG, WEBP, maks. 8 MB). Pratinjau langsung muncul sebelum kamu menekan tombol unggah.
             </p>
 
-            <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/photos" enctype="multipart/form-data" class="space-y-4">
+            <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/photos" enctype="multipart/form-data" data-loading-text="Mengunggah & memvalidasi foto..." class="space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {% for angle in required_angles %}
                     {% set existing = workspace.photo_map.get(angle) %}
                     <div class="border border-neutral-200 p-3.5">
                         <div class="flex items-center justify-between mb-2">
                             <span class="text-xs font-semibold text-neutral-950">{{ angle_labels[angle] }}</span>
-                            <span id="badge-{{ angle }}" class="font-mono-num text-[10px] {% if existing %}text-neutral-900{% else %}text-neutral-400{% endif %}">
+                            <span id="badge-{{ angle }}" class="font-mono-num text-[10px] {% if existing %}text-neutral-900{% else %}text-neutral-600{% endif %}">
                                 {% if existing %}TERSIMPAN{% else %}KOSONG{% endif %}
                             </span>
                         </div>
@@ -177,7 +177,7 @@
                                 alt="{{ angle_labels[angle] }}"
                                 class="w-full h-full object-cover {% if not existing %}hidden{% endif %}"
                             />
-                            <span id="empty-{{ angle }}" class="text-[11px] text-neutral-400 {% if existing %}hidden{% endif %}">
+                            <span id="empty-{{ angle }}" class="text-[11px] text-neutral-600 {% if existing %}hidden{% endif %}">
                                 Belum ada foto
                             </span>
                         </div>
@@ -209,7 +209,7 @@
                     <h2 class="text-sm font-bold uppercase tracking-wider text-neutral-950">3. Penilaian Citra &amp; Rule Engine</h2>
                     <p class="text-xs text-neutral-500">Evaluasi kondisi 4 sisi foto lalu hitung poin, grade, dan harga deterministik.</p>
                 </div>
-                <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/evaluate">
+                <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/evaluate" data-loading-text="Menjalankan evaluasi AI...">
                     <button
                         type="submit"
                         {% if not workspace.ready_for_ai %}disabled{% endif %}
@@ -245,7 +245,7 @@
                     <div class="p-3.5 border-r border-b border-neutral-200">
                         <p class="text-[11px] text-neutral-500">Total Poin (v{{ ev.rule_version }})</p>
                         <p class="font-mono-num text-lg font-medium text-neutral-950">{{ "%.1f"|format(ev.total_points) }}</p>
-                        <p class="font-mono-num text-[10px] text-neutral-400 truncate">{{ ev.model_version }}</p>
+                        <p class="font-mono-num text-[10px] text-neutral-600 truncate">{{ ev.model_version }}</p>
                     </div>
                     <div class="p-3.5 border-r border-b border-neutral-200">
                         <p class="text-[11px] text-neutral-500">Grade Sistem → Final</p>
@@ -257,7 +257,7 @@
                         <p class="text-[11px] text-neutral-500">Harga Akhir</p>
                         <p class="font-mono-num text-sm font-medium text-neutral-950">{{ ev.final_price | rupiah }}</p>
                         {% if ev.final_price != ev.recommended_price %}
-                        <p class="font-mono-num text-[11px] text-neutral-400 line-through">{{ ev.recommended_price | rupiah }}</p>
+                        <p class="font-mono-num text-[11px] text-neutral-600 line-through">{{ ev.recommended_price | rupiah }}</p>
                         {% endif %}
                     </div>
                 </div>
@@ -284,7 +284,7 @@
                 {% endif %}
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                    <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/correct" class="p-4 border border-neutral-200 space-y-3">
+                    <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/correct" data-loading-text="Menyimpan koreksi..." class="p-4 border border-neutral-200 space-y-3">
                         <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-950">Koreksi Manual (FR-013)</h3>
                         <div class="grid grid-cols-2 gap-2">
                             <div>
@@ -309,7 +309,7 @@
                         </button>
                     </form>
 
-                    <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/decision" class="p-4 border border-neutral-200 space-y-3 flex flex-col justify-between">
+                    <form method="post" action="/admin/shoes/{{ workspace.shoe.product_id }}/decision" data-loading-text="Memproses keputusan..." class="p-4 border border-neutral-200 space-y-3 flex flex-col justify-between">
                         <div class="space-y-3">
                             <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-950">Keputusan Publikasi (FR-014)</h3>
                             <p class="text-xs text-neutral-600">
@@ -382,7 +382,7 @@ function previewAnglePhoto(input, angle) {
     if (empty) empty.classList.add("hidden");
     if (badge) {
         badge.textContent = "PRATINJAU (BELUM DIUNGGAH)";
-        badge.classList.remove("text-neutral-400");
+        badge.classList.remove("text-neutral-600");
         badge.classList.add("text-neutral-950", "font-medium");
     }
 }

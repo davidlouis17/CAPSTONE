@@ -1,11 +1,54 @@
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict
+import threading
+from typing import Any, Dict
 from PIL import Image, ImageFilter, ImageStat, UnidentifiedImageError
 
 import app.config as app_config
 
 REQUIRED_ANGLES = ("top", "right", "left", "bottom")
+
+_CNN_LOCK = threading.Lock()
+_CACHED_CNN_MODEL: Any = None
+_CACHED_CNN_PATH: Path | None = None
+_CACHED_CNN_MTIME: float | None = None
+
+
+def clear_cnn_model_cache() -> None:
+    """Bersihkan cache model CNN di memori (berguna untuk pengujian/reload paksa)."""
+    global _CACHED_CNN_MODEL, _CACHED_CNN_PATH, _CACHED_CNN_MTIME
+    with _CNN_LOCK:
+        _CACHED_CNN_MODEL = None
+        _CACHED_CNN_PATH = None
+        _CACHED_CNN_MTIME = None
+
+
+def _get_cached_keras_model(model_path: Path) -> Any:
+    """Muat model Keras .h5 sekali ke memori; muat ulang otomatis hanya jika file berubah."""
+    global _CACHED_CNN_MODEL, _CACHED_CNN_PATH, _CACHED_CNN_MTIME
+    current_mtime = model_path.stat().st_mtime
+    if (
+        _CACHED_CNN_MODEL is not None
+        and _CACHED_CNN_PATH == model_path
+        and _CACHED_CNN_MTIME == current_mtime
+    ):
+        return _CACHED_CNN_MODEL
+
+    with _CNN_LOCK:
+        # Double-check setelah mendapatkan lock
+        if (
+            _CACHED_CNN_MODEL is not None
+            and _CACHED_CNN_PATH == model_path
+            and _CACHED_CNN_MTIME == current_mtime
+        ):
+            return _CACHED_CNN_MODEL
+
+        from tensorflow import keras  # type: ignore
+
+        _CACHED_CNN_MODEL = keras.models.load_model(str(model_path), compile=False)
+        _CACHED_CNN_PATH = model_path
+        _CACHED_CNN_MTIME = current_mtime
+        return _CACHED_CNN_MODEL
 
 
 class MLEvaluationError(Exception):
@@ -51,22 +94,17 @@ def _score_single_raster_image(img_path: Path, angle: str) -> float:
 
     gray = img.convert("L")
     stat_gray = ImageStat.Stat(gray)
-    mean_luma = stat_gray.mean[0]       # 0..255
-    std_luma = stat_gray.stddev[0]      # kontras pencahayaan / noda
+    mean_luma = stat_gray.mean[0]
+    std_luma = stat_gray.stddev[0]
 
     edges = gray.filter(ImageFilter.FIND_EDGES)
     edge_mean = ImageStat.Stat(edges).mean[0]
 
-    # Normalisasi ke rentang 0..100 yang stabil:
-    # - Pencahayaan moderat-terang (tidak terlalu gelap/kotor)
-    # - Ketajaman tepi cukup (tidak buram ekstrem)
-    # - Tekstur seragam (minim noda/goresan ekstrem)
     brightness_component = max(0.0, min(100.0, 100.0 - abs(mean_luma - 155.0) * 0.45))
     clarity_component = max(25.0, min(100.0, 45.0 + min(edge_mean, 40.0) * 1.3))
     uniformity_component = max(20.0, min(100.0, 105.0 - max(0.0, std_luma - 35.0) * 0.7))
 
     if angle == "bottom":
-        # Sisi sol biasanya lebih gelap dan bertekstur
         score = 0.30 * brightness_component + 0.40 * clarity_component + 0.30 * uniformity_component
     else:
         score = 0.40 * brightness_component + 0.30 * clarity_component + 0.30 * uniformity_component
@@ -75,27 +113,36 @@ def _score_single_raster_image(img_path: Path, angle: str) -> float:
 
 
 def _try_keras_cnn_inference(resolved_paths: Dict[str, Path]) -> VisualEvaluationResult | None:
-    """Adapter opsional: gunakan model CNN Keras/TF terlatih jika file model & library tersedia."""
+    """Adapter opsional: gunakan model CNN Keras/TF terlatih (dengan caching memori) jika tersedia."""
     if not app_config.CNN_MODEL_PATH.exists():
         return None
     try:
         import numpy as np  # type: ignore
-        from tensorflow import keras  # type: ignore
+
+        model = _get_cached_keras_model(app_config.CNN_MODEL_PATH)
     except ImportError:
         return None
 
-    model = keras.models.load_model(str(app_config.CNN_MODEL_PATH))
+    # Proses 4 sisi dalam 1 batch inferensi sekaligus agar jauh lebih cepat
+    angles = list(resolved_paths.keys())
+    batch = []
+    for angle in angles:
+        path = resolved_paths[angle]
+        try:
+            with Image.open(path) as raw:
+                arr = np.asarray(raw.convert("RGB").resize((224, 224)), dtype="float32") / 255.0
+                batch.append(arr)
+        except (UnidentifiedImageError, OSError) as exc:
+            raise MLEvaluationError(f"Gagal membaca citra sisi '{angle}': {exc}") from exc
+
+    preds = model.predict(np.stack(batch, axis=0), verbose=0)
+    class_centers = [35.0, 60.0, 78.0, 92.0]
     angle_scores: Dict[str, float] = {}
-    for angle, path in resolved_paths.items():
-        with Image.open(path) as raw:
-            arr = np.asarray(raw.convert("RGB").resize((224, 224)), dtype="float32") / 255.0
-        pred = model.predict(np.expand_dims(arr, axis=0), verbose=0)[0]
-        # Mendukung output regresi [0..1] atau klasifikasi 4 kelas [Kurang Layak, Cukup, Baik, Sangat Baik]
+    for angle, pred in zip(angles, preds):
         if len(pred) == 1:
             score = float(pred[0]) * 100.0
         else:
-            class_centers = [35.0, 60.0, 78.0, 92.0]
-            score = float(sum(p * c for p, c in zip(pred, class_centers)))
+            score = float(sum(float(p) * c for p, c in zip(pred, class_centers)))
         angle_scores[angle] = round(max(0.0, min(100.0, score)), 2)
 
     avg_score = round(sum(angle_scores.values()) / len(angle_scores), 2)
@@ -123,22 +170,18 @@ def evaluate_shoe_photos(photo_paths: Dict[str, str]) -> VisualEvaluationResult:
             raise MLEvaluationError(f"Berkas foto sisi '{angle}' tidak ditemukan di penyimpanan.")
         resolved[angle] = path
 
-    # Coba model CNN terlatih jika tersedia
     if all(p.suffix.lower() != ".svg" for p in resolved.values()):
         cnn_result = _try_keras_cnn_inference(resolved)
         if cnn_result is not None:
             return cnn_result
 
-    # Baseline visual analyzer berbasis Pillow (langsung berjalan tanpa GPU/TF)
     angle_scores: Dict[str, float] = {}
     for angle, path in resolved.items():
         if path.suffix.lower() == ".svg":
-            # Fallback deterministik untuk ilustrasi SVG contoh
             angle_scores[angle] = {"top": 78.0, "right": 80.0, "left": 77.0, "bottom": 74.0}[angle]
         else:
             angle_scores[angle] = _score_single_raster_image(path, angle)
 
-    # Bobot sisi: atas 25%, kanan 25%, kiri 25%, bawah/sol 25%
     avg_score = round(sum(angle_scores.values()) / 4.0, 2)
     return VisualEvaluationResult(
         condition_score=avg_score,

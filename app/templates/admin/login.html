@@ -4,9 +4,9 @@
 
 {% block content %}
 <div class="max-w-md mx-auto border border-neutral-200 p-7 sm:p-8 mt-8">
-    <p class="font-mono-num text-[11px] uppercase tracking-wider text-neutral-500 mb-2">Panel Kurasi Internal</p>
+    <p class="font-mono-num text-[11px] uppercase tracking-wider text-neutral-600 mb-2">Panel Kurasi Internal</p>
     <h1 class="text-2xl font-bold tracking-tight text-neutral-950 mb-1">Masuk Admin COE</h1>
-    <p class="text-sm text-neutral-500 mb-6">Gunakan kredensial terdaftar untuk mengelola data sepatu dan kurasi.</p>
+    <p class="text-sm text-neutral-600 mb-6">Gunakan kredensial terdaftar untuk mengelola data sepatu dan kurasi.</p>
 
     {% if error %}
     <div class="mb-5 border border-red-300 bg-red-50 text-red-900 text-sm px-4 py-3">
@@ -14,7 +14,7 @@
     </div>
     {% endif %}
 
-    <form method="post" action="/admin/login" class="space-y-4">
+    <form method="post" action="/admin/login" data-loading-text="Memverifikasi akun..." class="space-y-4">
         <div>
             <label for="email" class="block text-xs font-medium uppercase tracking-wider text-neutral-600 mb-1.5">Email</label>
             <input
@@ -23,7 +23,7 @@
                 type="email"
                 required
                 value="{{ email }}"
-                placeholder="admin@localthrift.id"
+                placeholder="nama@localthrift.id"
                 class="w-full border border-neutral-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-neutral-950"
             />
         </div>
@@ -40,16 +40,10 @@
         </div>
         <button
             type="submit"
-            class="w-full bg-neutral-950 text-white text-xs font-medium uppercase tracking-widest py-3 hover:bg-neutral-800 transition"
+            class="w-full min-h-[44px] bg-neutral-950 text-white text-xs font-medium uppercase tracking-widest py-3 hover:bg-neutral-800 transition"
         >
             Masuk ke Dasbor
         </button>
     </form>
-
-    <div class="mt-6 pt-5 border-t border-neutral-200 text-xs text-neutral-500 space-y-1 font-mono-num">
-        <p class="font-sans font-medium text-neutral-700">Akun Uji Lokal:</p>
-        <p>admin@localthrift.id / admin123</p>
-        <p>manajemen@localthrift.id / manajemen123</p>
-    </div>
 </div>
 {% endblock %}

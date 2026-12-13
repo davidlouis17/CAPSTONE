@@ -47,7 +47,7 @@
             value="{{ q }}"
             placeholder="Cari merek atau model..."
             aria-label="Cari merek atau model"
-            class="flex-1 sm:w-52 border-b border-neutral-300 bg-transparent px-1 py-1.5 text-sm text-neutral-950 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-950"
+            class="flex-1 sm:w-52 border-b border-neutral-300 bg-transparent px-1 py-1.5 text-sm text-neutral-950 placeholder:text-neutral-600 focus:outline-none focus:border-neutral-950"
         />
         <select
             name="size"
@@ -125,7 +125,7 @@
                 </h2>
                 <div class="flex items-baseline gap-2.5 pt-1">
                     <span class="font-mono-num text-sm font-medium text-neutral-950">{{ shoe.price | rupiah }}</span>
-                    <span class="font-mono-num text-xs text-neutral-400 line-through">{{ shoe.reference_new_price | rupiah }}</span>
+                    <span class="font-mono-num text-xs text-neutral-600 line-through">{{ shoe.reference_new_price | rupiah }}</span>
                 </div>
             </div>
         </a>
